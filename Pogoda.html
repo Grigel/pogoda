@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/rxjs/7.8.1/rxjs.umd.min.js"></script>
+  <title>Prognoza pogody - Sokołów Małopolski</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 2vw;
+      background: #fff8f2;
+    }
+    h2 {
+      font-size: 2em;
+      margin-bottom: 1em;
+      text-align: center;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      max-width: 700px;
+      margin: 0 auto;
+      background: #fff;
+      box-shadow: 0 2px 8px #ffd1a9a0;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    th, td {
+      border: 1px solid #ccc;
+      padding: 8px 6px;
+      text-align: right;
+      font-size: 1em;
+    }
+    th {
+      background: #fff3e0;
+      font-size: 1.05em;
+    }
+    td:first-child, th:first-child {
+      text-align: left;
+    }
+    .temp-min { background: #ffe5d1; }
+    .temp-max { background: #ffd1a9; font-weight: bold; }
+    .precip { background: #fff7e6; }
+    .num { font-variant-numeric: tabular-nums; }
+    @media (max-width: 600px) {
+      h2 { font-size: 1.2em; }
+      table { font-size: 0.9em; max-width: 98vw; }
+      th, td { padding: 6px 2px; }
+      body { margin: 1vw; }
+    }
+    @media (max-width: 400px) {
+      table, th, td { font-size: 0.8em; }
+      h2 { font-size: 1em; }
+    }
+  </style>
+</head>
+<body>
+  <h2>Prognoza 16-dniowa dla Sokołowa Małopolskiego</h2>
+  <table id="weather">
+    <thead>
+      <tr>
+        <th>Data</th>
+        <th>Dzień tygodnia</th>
+        <th>Temp. min [°C]</th>
+        <th>Temp. max [°C]</th>
+        <th>Opady [mm]</th>
+      </tr>
+    </thead>
+    <tbody>
+      <!-- Dane zostaną dodane przez JS -->
+    </tbody>
+  </table>
+<script>
+  function get16DayForecast$(latitude, longitude) {
+    return new rxjs.Observable(subscriber => {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&forecast_days=16&timezone=Europe%2FWarsaw`;
+      fetch(url)
+        .then(res => res.json())
+        .then(json => {
+          subscriber.next(json.daily);
+          subscriber.complete();
+        })
+        .catch(err => subscriber.error(err));
+    });
+  }
+
+  const tbody = document.querySelector('#weather tbody');
+  const dniTygodnia = ['Niedziela', 'Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota'];
+
+  get16DayForecast$(50.2761, 22.1163).subscribe({
+    next: forecast => {
+      const vMax = rxjs.from(forecast.temperature_2m_max);
+      const vMin = rxjs.from(forecast.temperature_2m_min);
+      const vTime = rxjs.from(forecast.time);
+      const vPrecip = rxjs.from(forecast.precipitation_sum);
+
+      rxjs.zip(vTime, vMin, vMax, vPrecip).subscribe({
+        next: ([time, min, max, precip]) => {
+          const dateObj = new Date(time);
+          const dzienTygodnia = dniTygodnia[dateObj.getDay()];
+          const minF = Number(min).toFixed(1).padStart(6, ' ');
+          const maxF = Number(max).toFixed(1).padStart(6, ' ');
+          const precipF = Number(precip).toFixed(1).padStart(6, ' ');
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${time}</td>
+            <td>${dzienTygodnia}</td>
+            <td class="temp-min num">${minF}</td>
+            <td class="temp-max num">${maxF}</td>
+            <td class="precip num">${precipF}</td>
+          `;
+          tbody.appendChild(tr);
+        },
+        error: err => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td colspan="5">Błąd: ${err}</td>`;
+          tbody.appendChild(tr);
+        }
+      });
+    },
+    error: err => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td colspan="5">Błąd: ${err}</td>`;
+      tbody.appendChild(tr);
+    }
+  });
+</script>
+</body>
+</html>
